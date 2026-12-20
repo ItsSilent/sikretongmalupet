@@ -8,26 +8,34 @@
 </head>
 <body>
 
+<!-- LOGIN / SIGN UP -->
 <section id="login">
   <div class="login-box">
-    <h1>Log in</h1>
+    <h1>My Videos</h1>
+    <div class="tabs">
+      <button type="button" id="tabLogin" class="active">Log in</button>
+      <button type="button" id="tabSignup">Sign up</button>
+    </div>
     <input type="text" id="username" placeholder="Username" autocomplete="username">
     <div class="password-row">
       <input type="password" id="password" placeholder="Password" autocomplete="current-password">
-      <button type="button" id="togglePw">View</button>
+      <button type="button" class="togglePw">View</button>
     </div>
-    <button id="loginBtn">Log in</button>
+    <input type="password" id="password2" placeholder="Confirm password" autocomplete="new-password" hidden>
+    <button id="authBtn">Log in</button>
     <p id="loginError"></p>
   </div>
 </section>
 
-
-<!-- VIDEO SITE (hidden until logged in) -->
+<!-- VIDEO SITE -->
 <div id="app" hidden>
   <header>
     <div class="header-row">
       <h1>My Videos</h1>
-      <button id="logout">Log out</button>
+      <div class="header-actions">
+        <button id="adminBtn" hidden>Admin</button>
+        <button id="logout">Log out</button>
+      </div>
     </div>
     <input type="search" id="search" placeholder="Search videos...">
   </header>
@@ -43,132 +51,219 @@
   </div>
 </div>
 
-<script>
+<!-- ADMIN PAGE -->
+<section id="adminView" hidden>
+  <div class="admin-wrap">
+    <div class="admin-top">
+      <h1>Admin</h1>
+      <button id="backBtn">Back to videos</button>
+    </div>
+
+    <div class="admin-user">
+      <h3>Create account</h3>
+      <div class="admin-actions">
+        <input type="text" id="newName" placeholder="Username">
+        <input type="text" id="newPass" placeholder="Password (6+ characters)">
+        <button id="createBtn">Create</button>
+        <span class="saved" id="createMsg"></span>
+      </div>
+    </div>
+
+    <div id="userList"></div>
+  </div>
+</section>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+    signOut, onAuthStateChanged
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import {
+    getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
   // ==========================================================
-  // USERS: username -> SHA-256 hash of the password
-  // The sample below is username "admin", password "password".
-  // CHANGE IT (see the steps under the code).
+  // YOUR GITHUB DETAILS
   // ==========================================================
+  const GITHUB_USER = "ItsSilent";           // your GitHub username
+  const GITHUB_REPO = "sikretongmalupet";    // your repo name
+  const VIDEO_FOLDER = "videos";
 
-  document.getElementById("togglePw").addEventListener("click", () => {
-  const pw = document.getElementById("password");
-  const show = pw.type === "password";
-  pw.type = show ? "text" : "password";
-  document.getElementById("togglePw").textContent = show ? "Hide" : "View";
-});
-
- const users = {
-  admin: "mypassword",
-  cykin: "pogiako123456",
-
+  // ==========================================================
+  // PASTE YOUR FIREBASE CONFIG HERE
+  // ==========================================================
+ const firebaseConfig = {
+  apiKey: "AIzaSyAQ1h-9Upx-wD5MmxTRoc7nzzBg1su-i8c",
+  authDomain: "github-91936.firebaseapp.com",
+  projectId: "github-91936",
+  appId: "1:1040078996216:web:52f43f77747bab2dc1710d",
 };
 
-  // ==========================================================
-  // VIDEOS: put files in the "videos" folder
-  // ==========================================================
- // ==========================================================
-// AUTO-LOAD VIDEOS FROM YOUR GITHUB REPO
-// ==========================================================
-const GITHUB_USER = "ItsSilent";    // your GitHub username
-const GITHUB_REPO = "sikretongmalupet";   // your repo name
-const VIDEO_FOLDER = "videos";
-const VIDEO_TYPES = /\.(mp4|webm|mov|ogg)$/i;
+  const fbApp = initializeApp(firebaseConfig);
+  const auth = getAuth(fbApp);
+  const db = getFirestore(fbApp);
 
-let videos = [];
+  const $ = id => document.getElementById(id);
+  const VIDEO_TYPES = /\.(mp4|webm|mov|ogg)$/i;
+  const toEmail = name => name + "@videosite.app";
 
-// Turns "beach-trip.mp4" into "beach trip"
-function titleFromFile(name) {
-  return name
-    .replace(/\.[^.]+$/, "")      // remove .mp4
-    .replace(/[-_]+/g, " ")       // dashes/underscores to spaces
-    .trim();
-}
+  let mode = "login";        // "login" or "signup"
+  let busy = false;          // true while signing up, so we don't read the profile too early
+  let profile = null;        // { username, role, videos: [] }
+  let allVideos = [];        // every video from videos.json
+  let shown = [];            // videos this account may see
 
-async function loadVideos() {
-  grid.innerHTML = '<div class="empty">Loading videos...</div>';
-  try {
-    const res = await fetch("videos.json?t=" + Date.now());
-    if (!res.ok) throw new Error("Could not read videos.json");
-    const files = await res.json();
-
-    videos = files
-      .filter(f => VIDEO_TYPES.test(f.name))
-      .map(f => ({
-        title: titleFromFile(f.name),
-        description: "",
-        file: f.url,
-      }))
-      .sort((a, b) => a.title.localeCompare(b.title));
-
-    render(videos);
-  } catch (e) {
-    grid.innerHTML = '<div class="empty">Could not load videos.</div>';
+  // ---------- Views ----------
+  function show(view) {
+    $("login").hidden = view !== "login";
+    $("app").hidden = view !== "app";
+    $("adminView").hidden = view !== "admin";
   }
-}
-  // ---------- Login ----------
-  const loginSection = document.getElementById("login");
-  const app = document.getElementById("app");
-  const loginError = document.getElementById("loginError");
 
- async function sha256(text) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
+  // ---------- Login / sign up tabs ----------
+  function setMode(m) {
+    mode = m;
+    $("tabLogin").classList.toggle("active", m === "login");
+    $("tabSignup").classList.toggle("active", m === "signup");
+    $("password2").hidden = m !== "signup";
+    $("authBtn").textContent = m === "login" ? "Log in" : "Create account";
+    $("password").autocomplete = m === "login" ? "current-password" : "new-password";
+    $("loginError").textContent = "";
+  }
+  $("tabLogin").addEventListener("click", () => setMode("login"));
+  $("tabSignup").addEventListener("click", () => setMode("signup"));
 
-  function showApp() {
-  loginSection.hidden = true;
-  app.hidden = false;
-  loadVideos();
-}
+  document.querySelectorAll(".togglePw").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const pw = $("password");
+      const reveal = pw.type === "password";
+      pw.type = reveal ? "text" : "password";
+      $("password2").type = reveal ? "text" : "password";
+      document.querySelectorAll(".togglePw").forEach(b => b.textContent = reveal ? "Hide" : "View");
+    });
+  });
 
-  function showLogin() {
+  function authError(e) {
+    const map = {
+      "auth/email-already-in-use": "That username is taken.",
+      "auth/weak-password": "Password must be at least 6 characters.",
+      "auth/invalid-credential": "Wrong username or password.",
+      "auth/invalid-email": "Username can only use letters, numbers, dots, dashes, underscores.",
+      "auth/too-many-requests": "Too many tries. Wait a bit and try again.",
+      "auth/operation-not-allowed": "Email/Password sign-in is not enabled in Firebase.",
+    };
+    return map[e.code] || "Something went wrong: " + (e.code || e.message);
+  }
+
+  async function submitAuth() {
+    const name = $("username").value.trim().toLowerCase();
+    const pass = $("password").value;
+    const err = $("loginError");
+    err.textContent = "";
+
+    if (!/^[a-z0-9._-]{3,20}$/.test(name)) {
+      err.textContent = "Username: 3-20 letters, numbers, dots, dashes or underscores.";
+      return;
+    }
+    if (!pass) { err.textContent = "Enter a password."; return; }
+
+    try {
+      if (mode === "signup") {
+        if (pass !== $("password2").value) { err.textContent = "Passwords don't match."; return; }
+        busy = true;
+        const cred = await createUserWithEmailAndPassword(auth, toEmail(name), pass);
+        await setDoc(doc(db, "users", cred.user.uid), { username: name, role: "user", videos: [] });
+        busy = false;
+        await enter(cred.user);
+      } else {
+        await signInWithEmailAndPassword(auth, toEmail(name), pass);
+      }
+    } catch (e) {
+      busy = false;
+      err.textContent = authError(e);
+    }
+  }
+
+  $("authBtn").addEventListener("click", submitAuth);
+  [$("username"), $("password"), $("password2")].forEach(el =>
+    el.addEventListener("keydown", e => { if (e.key === "Enter") submitAuth(); })
+  );
+
+  $("logout").addEventListener("click", () => signOut(auth));
+
+  onAuthStateChanged(auth, user => {
+    if (busy) return;               // sign-up handles its own entry
+    if (user) enter(user); else leave();
+  });
+
+  function leave() {
     closeVideo();
-    app.hidden = true;
-    loginSection.hidden = false;
-    document.getElementById("password").value = "";
-    document.getElementById("password").type = "password";
-    document.getElementById("togglePw").textContent = "View";
+    profile = null;
+    $("password").value = "";
+    $("password2").value = "";
+    show("login");
   }
 
- function tryLogin() {
-  const name = document.getElementById("username").value.trim().toLowerCase();
-  const pass = document.getElementById("password").value;
-  loginError.textContent = "";
-  if (users[name] && users[name] === pass) {
-    sessionStorage.setItem("loggedIn", "yes");
-    showApp();
-  } else {
-    loginError.textContent = "Wrong username or password.";
+  async function enter(user) {
+    try {
+      const snap = await getDoc(doc(db, "users", user.uid));
+      profile = snap.exists() ? snap.data() : { username: "", role: "user", videos: [] };
+    } catch (e) {
+      profile = { username: "", role: "user", videos: [] };
+    }
+    $("adminBtn").hidden = profile.role !== "admin";
+    show("app");
+    await loadVideos();
   }
-}
-
-  document.getElementById("loginBtn").addEventListener("click", tryLogin);
-  document.getElementById("password").addEventListener("keydown", e => {
-    if (e.key === "Enter") tryLogin();
-  });
-  document.getElementById("logout").addEventListener("click", () => {
-    sessionStorage.removeItem("loggedIn");
-    showLogin();
-  });
 
   // ---------- Videos ----------
-  const grid = document.getElementById("grid");
-  const modal = document.getElementById("modal");
-  const player = document.getElementById("player");
-  const modalTitle = document.getElementById("modalTitle");
+  function titleFromFile(name) {
+    return name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+  }
+
+  async function fetchVideoList() {
+    const res = await fetch("videos.json?t=" + Date.now());
+    if (!res.ok) throw new Error("videos.json not found");
+    const files = await res.json();
+    return files
+      .filter(f => VIDEO_TYPES.test(f.name))
+      .map(f => ({ name: f.name, title: titleFromFile(f.name), description: "", file: f.url }))
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  async function loadVideos() {
+    $("grid").innerHTML = '<div class="empty">Loading videos...</div>';
+    try {
+      allVideos = await fetchVideoList();
+      shown = profile.role === "admin"
+        ? allVideos
+        : allVideos.filter(v => (profile.videos || []).includes(v.name));
+      render(shown);
+    } catch (e) {
+      $("grid").innerHTML = '<div class="empty">Could not load videos.</div>';
+    }
+  }
+
+  const grid = $("grid");
+  const modal = $("modal");
+  const player = $("player");
+  const modalTitle = $("modalTitle");
 
   function render(list) {
     grid.innerHTML = "";
     if (!list.length) {
-      grid.innerHTML = '<div class="empty">No videos found.</div>';
+      const msg = shown.length ? "No videos found." : "No videos are available on your account yet. Ask the admin.";
+      grid.innerHTML = `<div class="empty">${msg}</div>`;
       return;
     }
     list.forEach(v => {
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `
-        <video src="${v.file}#t=0.5" preload="metadata" muted></video>
+        <video preload="metadata" muted></video>
         <div class="info"><h3></h3><p></p></div>`;
+      card.querySelector("video").src = v.file + "#t=0.5";
       card.querySelector("h3").textContent = v.title;
       card.querySelector("p").textContent = v.description || "";
       card.addEventListener("click", () => openVideo(v));
@@ -190,17 +285,130 @@ async function loadVideos() {
     modal.classList.remove("open");
   }
 
-  document.getElementById("close").addEventListener("click", closeVideo);
+  $("close").addEventListener("click", closeVideo);
   modal.addEventListener("click", e => { if (e.target === modal) closeVideo(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeVideo(); });
 
-  document.getElementById("search").addEventListener("input", e => {
+  $("search").addEventListener("input", e => {
     const q = e.target.value.toLowerCase();
-    render(videos.filter(v => (v.title + " " + (v.description || "")).toLowerCase().includes(q)));
+    render(shown.filter(v => v.title.toLowerCase().includes(q)));
   });
 
-  // Stay logged in until the tab is closed
-  if (sessionStorage.getItem("loggedIn") === "yes") showApp();
+  // ---------- Admin ----------
+  $("adminBtn").addEventListener("click", openAdmin);
+  $("backBtn").addEventListener("click", () => { show("app"); loadVideos(); });
+
+  async function openAdmin() {
+    if (!profile || profile.role !== "admin") return;
+    show("admin");
+    const list = $("userList");
+    list.textContent = "Loading...";
+    try {
+      allVideos = await fetchVideoList();
+      const snap = await getDocs(collection(db, "users"));
+      list.innerHTML = "";
+      let count = 0;
+
+      snap.forEach(d => {
+        const u = d.data();
+        if (u.role === "admin") return;
+        count++;
+
+        const box = document.createElement("div");
+        box.className = "admin-user";
+
+        const h = document.createElement("h3");
+        h.textContent = u.username || d.id;
+        box.appendChild(h);
+
+        const checks = document.createElement("div");
+        checks.className = "checks";
+        allVideos.forEach(v => {
+          const label = document.createElement("label");
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.value = v.name;
+          cb.checked = (u.videos || []).includes(v.name);
+          label.appendChild(cb);
+          label.appendChild(document.createTextNode(v.title));
+          checks.appendChild(label);
+        });
+        box.appendChild(checks);
+
+        const actions = document.createElement("div");
+        actions.className = "admin-actions";
+
+        const allBtn = document.createElement("button");
+        allBtn.textContent = "Select all / none";
+        allBtn.addEventListener("click", () => {
+          const boxes = checks.querySelectorAll("input");
+          const everyChecked = [...boxes].every(b => b.checked);
+          boxes.forEach(b => b.checked = !everyChecked);
+        });
+
+        const save = document.createElement("button");
+        save.textContent = "Save";
+        const status = document.createElement("span");
+        status.className = "saved";
+        save.addEventListener("click", async () => {
+          const chosen = [...checks.querySelectorAll("input:checked")].map(b => b.value);
+          status.textContent = "Saving...";
+          try {
+            await updateDoc(doc(db, "users", d.id), { videos: chosen });
+            status.textContent = "Saved";
+          } catch (e) {
+            status.textContent = "Could not save.";
+          }
+          setTimeout(() => status.textContent = "", 2500);
+        });
+
+        actions.append(allBtn, save, status);
+        box.appendChild(actions);
+        list.appendChild(box);
+      });
+
+      if (!count) list.textContent = "No other accounts yet. Create one above, or people can sign up from the login page.";
+    } catch (e) {
+      list.textContent = "Could not load accounts. Check your Firestore rules.";
+    }
+  }
+
+  // ---------- Admin: create accounts ----------
+  let creatorApp = null;
+
+  $("createBtn").addEventListener("click", async () => {
+    const name = $("newName").value.trim().toLowerCase();
+    const pass = $("newPass").value;
+    const msg = $("createMsg");
+
+    if (!/^[a-z0-9._-]{3,20}$/.test(name)) {
+      msg.textContent = "Username: 3-20 letters, numbers, dots, dashes or underscores.";
+      return;
+    }
+    if (pass.length < 6) { msg.textContent = "Password needs 6+ characters."; return; }
+
+    msg.textContent = "Creating...";
+    try {
+      // A second Firebase connection, so creating the account doesn't log you out
+      if (!creatorApp) creatorApp = initializeApp(firebaseConfig, "creator");
+      const auth2 = getAuth(creatorApp);
+      const db2 = getFirestore(creatorApp);
+
+      const cred = await createUserWithEmailAndPassword(auth2, toEmail(name), pass);
+      await setDoc(doc(db2, "users", cred.user.uid), { username: name, role: "user", videos: [] });
+      await signOut(auth2);
+
+      $("newName").value = "";
+      $("newPass").value = "";
+      msg.textContent = "Created";
+      setTimeout(() => msg.textContent = "", 2500);
+      openAdmin();   // refresh the list so you can tick their videos
+    } catch (e) {
+      msg.textContent = authError(e);
+    }
+  });
+
+  setMode("login");
 </script>
 </body>
 </html>
