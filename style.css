@@ -34,6 +34,10 @@ body {
   color: var(--text);
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* ==========================================================
    3. Header and search
    ========================================================== */
@@ -43,9 +47,32 @@ header {
   padding: 24px 20px 8px;
 }
 
-header h1 {
-  margin: 0 0 12px;
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.header-row h1 {
+  margin: 0;
   font-size: 1.6rem;
+}
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.header-actions button,
+.admin-wrap button {
+  padding: 8px 14px;
+  border: 1px solid var(--muted);
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
 }
 
 input[type="search"] {
@@ -168,14 +195,9 @@ main {
   cursor: pointer;
 }
 
-
 /* ==========================================================
-   7. Login screen
+   7. Login / sign up screen
    ========================================================== */
-[hidden] {
-  display: none !important;
-}
-
 #login {
   min-height: 100vh;
   display: flex;
@@ -233,26 +255,24 @@ main {
   color: #dc2626;
 }
 
-/* Logout button in the header */
-.header-row {
+.login-box .tabs {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 
-.header-row h1 {
-  margin: 0;
-}
-
-#logout {
-  padding: 8px 14px;
+.login-box .tabs button {
+  flex: 1;
+  padding: 8px;
   border: 1px solid var(--muted);
-  border-radius: 10px;
   background: none;
   color: var(--text);
-  cursor: pointer;
+}
+
+.login-box .tabs button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
 }
 
 /* Password row with View button */
@@ -274,4 +294,72 @@ main {
   border: 1px solid var(--muted);
   background: none;
   color: var(--text);
+}
+
+/* ==========================================================
+   8. Admin page
+   ========================================================== */
+.admin-wrap {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+}
+
+.admin-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.admin-top h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.admin-user {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: var(--card);
+  border-radius: var(--radius);
+}
+
+.admin-user h3 {
+  margin: 0 0 10px;
+}
+
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 16px;
+  margin-bottom: 12px;
+}
+
+.checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-actions input {
+  padding: 8px 12px;
+  border: 1px solid var(--muted);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.admin-actions .saved {
+  font-size: 0.85rem;
+  color: var(--accent);
 }
