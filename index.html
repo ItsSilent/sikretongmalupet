@@ -87,24 +87,22 @@ function titleFromFile(name) {
 async function loadVideos() {
   grid.innerHTML = '<div class="empty">Loading videos...</div>';
   try {
-    const url = `https://api.github.com/repos/ItsSilent/sikretongmalupet/releases`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("GitHub returned " + res.status);
-    const releases = await res.json();
+    const res = await fetch("videos.json?t=" + Date.now());
+    if (!res.ok) throw new Error("Could not read videos.json");
+    const files = await res.json();
 
-    videos = releases
-      .flatMap(r => r.assets)
-      .filter(a => VIDEO_TYPES.test(a.name))
-      .map(a => ({
-        title: titleFromFile(a.name),
+    videos = files
+      .filter(f => VIDEO_TYPES.test(f.name))
+      .map(f => ({
+        title: titleFromFile(f.name),
         description: "",
-        file: a.browser_download_url,
+        file: f.url,
       }))
       .sort((a, b) => a.title.localeCompare(b.title));
 
     render(videos);
   } catch (e) {
-    grid.innerHTML = '<div class="empty">Could not load videos. Check your username, repo name, and that the repo is public.</div>';
+    grid.innerHTML = '<div class="empty">Could not load videos.</div>';
   }
 }
   // ---------- Login ----------
