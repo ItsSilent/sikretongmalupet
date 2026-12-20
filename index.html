@@ -66,11 +66,47 @@
   // ==========================================================
   // VIDEOS: put files in the "videos" folder
   // ==========================================================
-  const videos = [
-    { title: "Sample Video 1", description: "Description here", file: "videos/video1.mp4" },
-    { title: "Sample Video 2", description: "Another description", file: "videos/video2.mp4" },
-  ];
+ // ==========================================================
+// AUTO-LOAD VIDEOS FROM YOUR GITHUB REPO
+// ==========================================================
+const GITHUB_USER = "YOUR-USERNAME";    // your GitHub username
+const GITHUB_REPO = "YOUR-REPO-NAME";   // your repo name
+const VIDEO_FOLDER = "videos";
+const VIDEO_TYPES = /\.(mp4|webm|mov|ogg)$/i;
 
+let videos = [];
+
+// Turns "beach-trip.mp4" into "beach trip"
+function titleFromFile(name) {
+  return name
+    .replace(/\.[^.]+$/, "")      // remove .mp4
+    .replace(/[-_]+/g, " ")       // dashes/underscores to spaces
+    .trim();
+}
+
+async function loadVideos() {
+  grid.innerHTML = '<div class="empty">Loading videos...</div>';
+  try {
+    const url = `https://api.github.com/repos/ItsSilent/sikretongmalupet/releases`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("GitHub returned " + res.status);
+    const releases = await res.json();
+
+    videos = releases
+      .flatMap(r => r.assets)
+      .filter(a => VIDEO_TYPES.test(a.name))
+      .map(a => ({
+        title: titleFromFile(a.name),
+        description: "",
+        file: a.browser_download_url,
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title));
+
+    render(videos);
+  } catch (e) {
+    grid.innerHTML = '<div class="empty">Could not load videos. Check your username, repo name, and that the repo is public.</div>';
+  }
+}
   // ---------- Login ----------
   const loginSection = document.getElementById("login");
   const app = document.getElementById("app");
@@ -82,10 +118,10 @@
 }
 
   function showApp() {
-    loginSection.hidden = true;
-    app.hidden = false;
-    render(videos);
-  }
+  loginSection.hidden = true;
+  app.hidden = false;
+  loadVideos();
+}
 
   function showLogin() {
     closeVideo();
