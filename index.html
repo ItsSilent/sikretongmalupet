@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Videos</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="login">
+  <div class="login-box">
+    <h1>Log in</h1>
+    <input type="text" id="username" placeholder="Username" autocomplete="username">
+    <div class="password-row">
+      <input type="password" id="password" placeholder="Password" autocomplete="current-password">
+      <button type="button" id="togglePw">View</button>
+    </div>
+    <button id="loginBtn">Log in</button>
+    <p id="loginError"></p>
+  </div>
+</section>
+
+
+<!-- VIDEO SITE (hidden until logged in) -->
+<div id="app" hidden>
+  <header>
+    <div class="header-row">
+      <h1>My Videos</h1>
+      <button id="logout">Log out</button>
+    </div>
+    <input type="search" id="search" placeholder="Search videos...">
+  </header>
+
+  <main id="grid"></main>
+
+  <div id="modal">
+    <button id="close" aria-label="Close">&times;</button>
+    <div class="box">
+      <video id="player" controls></video>
+      <h2 id="modalTitle"></h2>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ==========================================================
+  // USERS: username -> SHA-256 hash of the password
+  // The sample below is username "admin", password "password".
+  // CHANGE IT (see the steps under the code).
+  // ==========================================================
+
+  document.getElementById("togglePw").addEventListener("click", () => {
+  const pw = document.getElementById("password");
+  const show = pw.type === "password";
+  pw.type = show ? "text" : "password";
+  document.getElementById("togglePw").textContent = show ? "Hide" : "View";
+});
+
+ const users = {
+  admin: "mypassword",
+  cykin: "pogiako123456",
+
+};
+
+  // ==========================================================
+  // VIDEOS: put files in the "videos" folder
+  // ==========================================================
+  const videos = [
+    { title: "Sample Video 1", description: "Description here", file: "videos/video1.mp4" },
+    { title: "Sample Video 2", description: "Another description", file: "videos/video2.mp4" },
+  ];
+
+  // ---------- Login ----------
+  const loginSection = document.getElementById("login");
+  const app = document.getElementById("app");
+  const loginError = document.getElementById("loginError");
+
+ async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+  function showApp() {
+    loginSection.hidden = true;
+    app.hidden = false;
+    render(videos);
+  }
+
+  function showLogin() {
+    closeVideo();
+    app.hidden = true;
+    loginSection.hidden = false;
+    document.getElementById("password").value = "";
+    document.getElementById("password").type = "password";
+    document.getElementById("togglePw").textContent = "View";
+  }
+
+ function tryLogin() {
+  const name = document.getElementById("username").value.trim().toLowerCase();
+  const pass = document.getElementById("password").value;
+  loginError.textContent = "";
+  if (users[name] && users[name] === pass) {
+    sessionStorage.setItem("loggedIn", "yes");
+    showApp();
+  } else {
+    loginError.textContent = "Wrong username or password.";
+  }
+}
+
+  document.getElementById("loginBtn").addEventListener("click", tryLogin);
+  document.getElementById("password").addEventListener("keydown", e => {
+    if (e.key === "Enter") tryLogin();
+  });
+  document.getElementById("logout").addEventListener("click", () => {
+    sessionStorage.removeItem("loggedIn");
+    showLogin();
+  });
+
+  // ---------- Videos ----------
+  const grid = document.getElementById("grid");
+  const modal = document.getElementById("modal");
+  const player = document.getElementById("player");
+  const modalTitle = document.getElementById("modalTitle");
+
+  function render(list) {
+    grid.innerHTML = "";
+    if (!list.length) {
+      grid.innerHTML = '<div class="empty">No videos found.</div>';
+      return;
+    }
+    list.forEach(v => {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <video src="${v.file}#t=0.5" preload="metadata" muted></video>
+        <div class="info"><h3></h3><p></p></div>`;
+      card.querySelector("h3").textContent = v.title;
+      card.querySelector("p").textContent = v.description || "";
+      card.addEventListener("click", () => openVideo(v));
+      grid.appendChild(card);
+    });
+  }
+
+  function openVideo(v) {
+    player.src = v.file;
+    modalTitle.textContent = v.title;
+    modal.classList.add("open");
+    player.play().catch(() => {});
+  }
+
+  function closeVideo() {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    modal.classList.remove("open");
+  }
+
+  document.getElementById("close").addEventListener("click", closeVideo);
+  modal.addEventListener("click", e => { if (e.target === modal) closeVideo(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeVideo(); });
+
+  document.getElementById("search").addEventListener("input", e => {
+    const q = e.target.value.toLowerCase();
+    render(videos.filter(v => (v.title + " " + (v.description || "")).toLowerCase().includes(q)));
+  });
+
+  // Stay logged in until the tab is closed
+  if (sessionStorage.getItem("loggedIn") === "yes") showApp();
+</script>
+</body>
+</html>
